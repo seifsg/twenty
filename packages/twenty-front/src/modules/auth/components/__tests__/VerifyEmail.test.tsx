@@ -1,3 +1,4 @@
+import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { i18n } from '@lingui/core';
 import { I18nProvider } from '@lingui/react';
 import { render, waitFor } from '@testing-library/react';
@@ -154,6 +155,37 @@ describe('VerifyEmail', () => {
 
     expect(verifyEmailAndGetWorkspaceAgnosticTokenMock).not.toHaveBeenCalled();
     expect(navigateMock).not.toHaveBeenCalledWith(AppPath.SignInUp);
+  });
+
+  it('falls back to the workspace-agnostic verification when no workspace exists yet', async () => {
+    isOnAWorkspaceValue = true;
+    verifyEmailAndGetLoginTokenMock.mockRejectedValue(
+      new CombinedGraphQLErrors({
+        errors: [
+          {
+            message: 'Workspace not found',
+            extensions: { subCode: 'WORKSPACE_NOT_FOUND' },
+          },
+        ],
+      }),
+    );
+    verifyEmailAndGetWorkspaceAgnosticTokenMock.mockResolvedValue(undefined);
+
+    renderVerifyEmail(VERIFY_EMAIL_URL);
+
+    await waitFor(() => {
+      expect(navigateMock).toHaveBeenCalledWith(AppPath.SignInUp);
+    });
+    expect(verifyEmailAndGetWorkspaceAgnosticTokenMock).toHaveBeenCalledWith(
+      'valid-token',
+      'user@example.com',
+    );
+    expect(mockEnqueueToast).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'success' }),
+    );
+    expect(mockEnqueueToast).not.toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'error' }),
+    );
   });
 
   it('exchanges the login token without redirecting when already on the workspace origin', async () => {

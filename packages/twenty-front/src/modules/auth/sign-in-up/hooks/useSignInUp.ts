@@ -38,6 +38,9 @@ export const useSignInUp = (form: UseFormReturn<Form>) => {
   const [signInUpMode, setSignInUpMode] = useAtomState(signInUpModeState);
   const { isOnAWorkspace } = useIsCurrentLocationOnAWorkspace();
   const workspacePublicData = useAtomStateValue(workspacePublicDataState);
+  // A single-workspace server counts as "on a workspace" before its first workspace exists.
+  const isOnAnExistingWorkspace =
+    isOnAWorkspace && isDefined(workspacePublicData);
   const setLastAuthenticatedMethod = useSetAtomState(
     lastAuthenticatedMethodState,
   );
@@ -127,7 +130,7 @@ export const useSignInUp = (form: UseFormReturn<Form>) => {
         if (
           !isInviteMode &&
           signInUpMode === SignInUpMode.SignIn &&
-          isOnAWorkspace
+          isOnAnExistingWorkspace
         ) {
           return await signInWithCredentialsInWorkspace(
             data.email.toLowerCase().trim(),
@@ -139,7 +142,7 @@ export const useSignInUp = (form: UseFormReturn<Form>) => {
         if (
           !isInviteMode &&
           signInUpMode === SignInUpMode.SignIn &&
-          !isOnAWorkspace
+          !isOnAnExistingWorkspace
         ) {
           return await signInWithCredentials(
             data.email.toLowerCase().trim(),
@@ -151,7 +154,7 @@ export const useSignInUp = (form: UseFormReturn<Form>) => {
         if (
           !isInviteMode &&
           signInUpMode === SignInUpMode.SignUp &&
-          (!isOnAWorkspace || !isDefined(workspacePublicData))
+          !isOnAnExistingWorkspace
         ) {
           return await signUpWithCredentials(
             data.email.toLowerCase().trim(),
@@ -189,8 +192,7 @@ export const useSignInUp = (form: UseFormReturn<Form>) => {
       workspacePersonalInviteToken,
       enqueueToast,
       buildSearchParamsFromUrlSyncedStates,
-      isOnAWorkspace,
-      workspacePublicData,
+      isOnAnExistingWorkspace,
       setLastAuthenticatedMethod,
       t,
     ],

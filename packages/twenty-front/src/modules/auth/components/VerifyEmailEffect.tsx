@@ -67,22 +67,38 @@ export const VerifyEmailEffect = ({ onError }: VerifyEmailEffectProps) => {
         dedupeKey: 'email-verification-dedupe-key',
       } satisfies ToastOptions;
 
-      try {
-        if (!isOnAWorkspace) {
-          await verifyEmailAndGetWorkspaceAgnosticToken(
-            emailVerificationToken,
-            email,
-          );
-
-          enqueueToast(successToastOptions);
-
-          return navigate(AppPath.SignInUp);
-        }
-
-        const { loginToken, workspaceUrls } = await verifyEmailAndGetLoginToken(
+      const verifyEmailWithoutWorkspace = async () => {
+        await verifyEmailAndGetWorkspaceAgnosticToken(
           emailVerificationToken,
           email,
         );
+
+        enqueueToast(successToastOptions);
+
+        return navigate(AppPath.SignInUp);
+      };
+
+      try {
+        if (!isOnAWorkspace) {
+          return await verifyEmailWithoutWorkspace();
+        }
+
+        const workspaceVerification = await verifyEmailAndGetLoginToken(
+          emailVerificationToken,
+          email,
+        ).catch((error: unknown) => {
+          // A single-workspace server has no workspace until its first user creates it.
+          if (isGraphqlErrorOfType(error, 'WORKSPACE_NOT_FOUND')) {
+            return null;
+          }
+          throw error;
+        });
+
+        if (!isDefined(workspaceVerification)) {
+          return await verifyEmailWithoutWorkspace();
+        }
+
+        const { loginToken, workspaceUrls } = workspaceVerification;
 
         enqueueToast(successToastOptions);
 

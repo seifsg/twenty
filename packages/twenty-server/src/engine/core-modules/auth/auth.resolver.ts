@@ -371,6 +371,16 @@ export class AuthResolver {
         getAuthTokenFromEmailVerificationTokenInput,
       );
 
+    // Resolved before the token is spent: with no workspace yet (first sign-up on a
+    // single-workspace server), the front retries with verifyEmailAndGetWorkspaceAgnosticToken.
+    const workspace =
+      (await this.workspaceDomainsService.getWorkspaceByOriginOrDefaultWorkspace(
+        origin,
+      )) ??
+      (await this.userWorkspaceService.findFirstWorkspaceByUserId(
+        appToken.user.id,
+      ));
+
     if (
       appToken.context?.email &&
       appToken.context.email !== appToken.user.email
@@ -384,12 +394,6 @@ export class AuthResolver {
     const user = await this.userService.markEmailAsVerified(appToken.user.id);
 
     await this.appTokenRepository.remove(appToken);
-
-    const workspace =
-      (await this.workspaceDomainsService.getWorkspaceByOriginOrDefaultWorkspace(
-        origin,
-      )) ??
-      (await this.userWorkspaceService.findFirstWorkspaceByUserId(user.id));
 
     await this.authService.joinWorkspaceIfInvited({ user, workspace });
 

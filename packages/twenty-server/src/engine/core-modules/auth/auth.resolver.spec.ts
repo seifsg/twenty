@@ -4,7 +4,10 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 
 import { ApiKeyService } from 'src/engine/core-modules/api-key/services/api-key.service';
 import { AppTokenEntity } from 'src/engine/core-modules/app-token/app-token.entity';
-import { AuthExceptionCode } from 'src/engine/core-modules/auth/auth.exception';
+import {
+  AuthException,
+  AuthExceptionCode,
+} from 'src/engine/core-modules/auth/auth.exception';
 import { EventLogEmitterService } from 'src/engine/core-modules/event-logs/emit/event-log-emitter.service';
 import { ImpersonationAuthorizationService } from 'src/engine/core-modules/impersonation/services/impersonation-authorization.service';
 import { SignInUpService } from 'src/engine/core-modules/auth/services/sign-in-up.service';
@@ -75,6 +78,7 @@ describe('AuthResolver', () => {
     findUserByIdOrThrow: jest.Mock;
     markEmailAsVerified: jest.Mock;
   };
+  let userWorkspaceService: { findFirstWorkspaceByUserId: jest.Mock };
   let workspaceDomainsService: {
     buildWorkspaceURL: jest.Mock;
     getWorkspaceByOriginOrDefaultWorkspace: jest.Mock;
@@ -285,6 +289,7 @@ describe('AuthResolver', () => {
     signInUpService = module.get(SignInUpService);
     throttlerService = module.get<ThrottlerService>(ThrottlerService);
     userService = module.get(UserService);
+    userWorkspaceService = module.get(UserWorkspaceService);
     workspaceDomainsService = module.get(WorkspaceDomainsService);
   });
 
@@ -329,6 +334,37 @@ describe('AuthResolver', () => {
         AuthProviderEnum.Password,
       );
       expect(appTokenRepository.remove).toHaveBeenCalledWith(appToken);
+    });
+
+    it('keeps the verification token unspent when no workspace exists yet', async () => {
+      emailVerificationTokenService.validateEmailVerificationTokenOrThrow.mockResolvedValue(
+        { user, context: {} },
+      );
+      workspaceDomainsService.getWorkspaceByOriginOrDefaultWorkspace.mockResolvedValue(
+        undefined,
+      );
+      userWorkspaceService.findFirstWorkspaceByUserId.mockRejectedValue(
+        new AuthException(
+          'Workspace not found',
+          AuthExceptionCode.WORKSPACE_NOT_FOUND,
+        ),
+      );
+
+      await expect(
+        resolver.verifyEmailAndGetLoginToken(
+          {
+            email: user.email,
+            emailVerificationToken: 'email-verification-token',
+          },
+          'https://crm.example.com',
+        ),
+      ).rejects.toMatchObject({ code: AuthExceptionCode.WORKSPACE_NOT_FOUND });
+
+      expect(userWorkspaceService.findFirstWorkspaceByUserId).toHaveBeenCalledWith(
+        user.id,
+      );
+      expect(userService.markEmailAsVerified).not.toHaveBeenCalled();
+      expect(appTokenRepository.remove).not.toHaveBeenCalled();
     });
 
     it('uses the password provider when signing up in a workspace', async () => {
