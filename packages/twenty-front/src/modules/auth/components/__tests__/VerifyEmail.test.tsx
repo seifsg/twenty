@@ -17,6 +17,8 @@ import {
 import { dynamicActivate } from '~/utils/i18n/dynamicActivate';
 
 const navigateMock = jest.fn();
+const rebuiltRouterNavigateMock = jest.fn();
+let mockCurrentNavigate = navigateMock;
 const verifyEmailAndGetWorkspaceAgnosticTokenMock = jest.fn();
 const verifyEmailAndGetLoginTokenMock = jest.fn();
 const verifyLoginTokenMock = jest.fn();
@@ -49,7 +51,7 @@ jest.mock('@/domain-manager/hooks/useRedirectToWorkspaceDomain', () => ({
 }));
 
 jest.mock('~/hooks/useNavigateApp', () => ({
-  useNavigateApp: () => navigateMock,
+  useNavigateApp: () => mockCurrentNavigate,
 }));
 
 const mockEnqueueToast = jest.fn();
@@ -93,6 +95,7 @@ describe('VerifyEmail', () => {
     localStorage.clear();
     resetJotaiStore();
     isOnAWorkspaceValue = false;
+    mockCurrentNavigate = navigateMock;
     // The verification effect is gated on the client config having loaded.
     jotaiStore.set(clientConfigApiStatusState.atom, {
       isLoadedOnce: true,
@@ -186,6 +189,31 @@ describe('VerifyEmail', () => {
     expect(mockEnqueueToast).not.toHaveBeenCalledWith(
       expect.objectContaining({ status: 'error' }),
     );
+  });
+
+  it('navigates with the router that signing in rebuilt', async () => {
+    isOnAWorkspaceValue = true;
+    verifyEmailAndGetLoginTokenMock.mockRejectedValue(
+      new CombinedGraphQLErrors({
+        errors: [
+          {
+            message: 'Workspace not found',
+            extensions: { subCode: 'WORKSPACE_NOT_FOUND' },
+          },
+        ],
+      }),
+    );
+    // Loading an admin user rebuilds the workspace router, and with it the navigator.
+    verifyEmailAndGetWorkspaceAgnosticTokenMock.mockImplementation(async () => {
+      mockCurrentNavigate = rebuiltRouterNavigateMock;
+    });
+
+    renderVerifyEmail(VERIFY_EMAIL_URL);
+
+    await waitFor(() => {
+      expect(rebuiltRouterNavigateMock).toHaveBeenCalledWith(AppPath.SignInUp);
+    });
+    expect(navigateMock).not.toHaveBeenCalled();
   });
 
   it('exchanges the login token without redirecting when already on the workspace origin', async () => {

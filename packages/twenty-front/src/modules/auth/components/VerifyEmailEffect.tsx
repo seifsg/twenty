@@ -9,7 +9,7 @@ import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomState
 import { useSetAtomState } from '@/ui/utilities/state/jotai/hooks/useSetAtomState';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useLingui } from '@lingui/react/macro';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AppPath } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
@@ -49,6 +49,17 @@ export const VerifyEmailEffect = ({ onError }: VerifyEmailEffectProps) => {
   const { isOnAWorkspace } = useIsCurrentLocationOnAWorkspace();
   const clientConfigApiStatus = useAtomStateValue(clientConfigApiStatusState);
 
+  const [isVerifiedWithoutWorkspace, setIsVerifiedWithoutWorkspace] =
+    useState(false);
+
+  // Navigates on the next render, not from the verification callback: signing in can
+  // rebuild the router (WorkspaceApp, once admin access loads), which drops the old navigator.
+  useEffect(() => {
+    if (isVerifiedWithoutWorkspace) {
+      navigate(AppPath.SignInUp);
+    }
+  }, [isVerifiedWithoutWorkspace, navigate]);
+
   const { t } = useLingui();
   useEffect(() => {
     const verifyEmailToken = async () => {
@@ -75,7 +86,7 @@ export const VerifyEmailEffect = ({ onError }: VerifyEmailEffectProps) => {
 
         enqueueToast(successToastOptions);
 
-        return navigate(AppPath.SignInUp);
+        setIsVerifiedWithoutWorkspace(true);
       };
 
       try {
